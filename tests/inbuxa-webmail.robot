@@ -54,7 +54,8 @@ Webmail Secrets Stay Private
 *** Test Cases ***
 Install Webmail
     ${output} =    Run On Node    add-module ${IMAGE_URL} 1
-    ${installed} =    Evaluate    json.loads($output)    modules=json
+    # add-module prints a Python mapping; api-cli run prints JSON.
+    ${installed} =    Evaluate    ast.literal_eval($output)    modules=ast
     Set Suite Variable    ${module_id}    ${installed}[module_id]
     ${config} =    Read Action    get-configuration
     Should Not Be True    ${config}[configured]
