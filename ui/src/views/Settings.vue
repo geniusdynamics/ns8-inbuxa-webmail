@@ -174,6 +174,26 @@
             </section>
             <section>
               <h3>{{ $t("settings.advanced") }}</h3>
+              <cv-select
+                v-model="form.session_backend"
+                :label="$t('settings.session_backend')"
+                :disabled="saving"
+              >
+                <cv-select-option value="memory">
+                  {{ $t("settings.memory_sessions") }}
+                </cv-select-option>
+                <cv-select-option value="cookie">
+                  {{ $t("settings.cookie_sessions") }}
+                </cv-select-option>
+              </cv-select>
+              <NsTextInput
+                v-if="form.session_backend === 'cookie'"
+                v-model.trim="form.public_host"
+                :label="$t('settings.public_host')"
+                :helper-text="$t('settings.public_host_help')"
+                :invalid-message="errors.public_host"
+                :disabled="saving"
+              />
               <NsTextInput
                 v-for="field in ['session_ttl', 'max_upload_bytes']"
                 :key="field"
@@ -257,6 +277,8 @@ const fields = [
   "image_proxy",
   "push_url",
   "session_ttl",
+  "session_backend",
+  "public_host",
   "max_upload_bytes",
   "secure_cookies",
   "immutable",
@@ -414,6 +436,8 @@ export default {
       }
       const data = {
         ...this.form,
+        public_host:
+          this.form.session_backend === "cookie" ? this.form.public_host : "",
         settings_policy: settingsPolicy,
         mail_servers: this.routes.map(({ domain, url, adminUrl }) => ({
           domain,

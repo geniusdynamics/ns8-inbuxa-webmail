@@ -28,6 +28,8 @@ DEFAULTS = {
     "push_url": "",
     "settings_policy": {},
     "session_ttl": 43200,
+    "session_backend": "memory",
+    "public_host": "",
     "max_upload_bytes": 52428800,
     "secure_cookies": "auto",
     "immutable": True,
@@ -106,9 +108,26 @@ def ensure_secrets(replacement=""):
     updated = {}
     for key in ("APP_SECRET", "OAUTH_CLIENT_SECRET"):
         updated[key] = saved.get(key) or secrets.token_urlsafe(48)
+    if saved.get("APP_SECRET_PREVIOUS"):
+        updated["APP_SECRET_PREVIOUS"] = saved["APP_SECRET_PREVIOUS"]
     if replacement:
         updated["OAUTH_CLIENT_SECRET"] = replacement
     write_env(SECRET_FILE, updated)
+
+
+def set_app_secrets(current, previous=""):
+    for value in (current, previous) if previous else (current,):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", value):
+            raise ValueError("Use a randomly generated base64url secret (43–128 characters)")
+    if current == previous:
+        raise ValueError("The current and previous keys must differ")
+    saved = load_secrets()
+    saved["APP_SECRET"] = current
+    if previous:
+        saved["APP_SECRET_PREVIOUS"] = previous
+    else:
+        saved.pop("APP_SECRET_PREVIOUS", None)
+    write_env(SECRET_FILE, saved)
 
 
 def http_url(value, field):
@@ -183,6 +202,21 @@ def merge_settings(previous, request):
     if len(host) > 253 or not HOSTNAME.fullmatch(host):
         raise InvalidSetting("host", "host_format")
     config["host"] = host
+    if config["public_host"]:
+        try:
+            public_host = domain_key(config["public_host"]).encode("idna").decode("ascii")
+        except UnicodeError:
+            public_host = ""
+        if len(public_host) > 253 or not HOSTNAME.fullmatch(public_host):
+            raise InvalidSetting("public_host", "host_format")
+        config["public_host"] = public_host
+    if config["session_backend"] == "cookie":
+        if config["push_url"]:
+            raise InvalidSetting("push_url", "cookie_requires_relay")
+        if config["secure_cookies"] == "0":
+            raise InvalidSetting("secure_cookies", "cookie_requires_https")
+    elif config["public_host"]:
+        raise InvalidSetting("public_host", "public_host_requires_cookie")
     for field in ("app_name", "oauth_client_id"):
         text = config[field].strip()
         if not text or re.search(r"[\x00-\x1f\x7f]", text):
@@ -203,7 +237,8 @@ def merge_settings(previous, request):
 
 
 def public_url(settings):
-    return "https://" + settings["host"] if settings["host"] else ""
+    host = settings["public_host"] or settings["host"]
+    return "https://" + host if host else ""
 
 
 def render(settings, provider):
@@ -219,12 +254,16 @@ def render(settings, provider):
         "ADMIN_URL": admin,
         "TRUST_PROXY": "1",
         "SESSION_FILE": "",
+        "SESSION_BACKEND": settings["session_backend"],
         "MAIL_SERVERS_FILE": "/run/inbuxa/mail-servers.json",
         "SETTINGS_POLICY_FILE": "/run/inbuxa/settings-policy.json",
     }
     for field in ENV_FIELDS:
         value = settings[field]
         env[field.upper()] = int(value) if isinstance(value, bool) else value
+    if settings["session_backend"] == "cookie":
+        env["PUSH_MODE"] = "relay"
+        env["SECURE_COOKIES"] = "1"
     changed = write_json(Path("webmail-config/mail-servers.json"), routes)
     changed |= write_json(Path("webmail-config/settings-policy.json"), settings["settings_policy"])
     changed |= write_env(Path("webmail.env"), env)

@@ -13,6 +13,7 @@ ${FIXTURE_OWNED}   ${FALSE}
 ${DISCOVERED}      https://discovered.example.test
 ${ADMIN}           https://admin.example.test
 ${MANUAL}          https://manual.example.test
+${BASELINE}        ghcr.io/geniusdynamics/inbuxa-webmail:1.0.0-testing.1
 
 *** Keywords ***
 Run On Node
@@ -78,6 +79,7 @@ Install Webmail
     Set Suite Variable    ${module_id}    ${installed}[module_id]
     ${config} =    Read Action    get-configuration
     Should Not Be True    ${config}[configured]
+    Should Be Equal    ${config}[session_backend]    memory
     Webmail Secrets Stay Private
 
 Select A Discovered JMAP Provider
@@ -152,3 +154,33 @@ Back Up And Restore Webmail
 
 Remove Webmail
     Run On Node    remove-module --no-preserve ${module_id}
+
+Upgrade From Testing Release
+    ${output} =    Run On Node    add-module ${BASELINE} 1
+    ${installed} =    Evaluate    ast.literal_eval($output)    modules=ast
+    Set Suite Variable    ${module_id}    ${installed}[module_id]
+    TRY
+        Run On Node    api-cli run module/${module_id}/configure-module --data '{"host":"${HOST}","server_mode":"manual","mail_server_url":"${MANUAL}"}'
+        Wait Until Keyword Succeeds    2 min    5 sec    Webmail Is Healthy
+        ${before} =    Run On Node    runagent -m ${module_id} sha256sum webmail-secrets.env
+        Run On Node    api-cli run cluster/update-module --data '{"module_url":"${IMAGE_URL}","instances":["${module_id}"],"force":true}'
+        Wait Until Keyword Succeeds    2 min    5 sec    Webmail Is Healthy
+        ${config} =    Read Action    get-configuration
+        Should Be Equal    ${config}[session_backend]    memory
+        Should Be Equal    ${config}[effective_mail_server_url]    ${MANUAL}
+        ${after} =    Run On Node    runagent -m ${module_id} sha256sum webmail-secrets.env
+        Should Be Equal    ${after}    ${before}
+        ${port} =    Run On Node    runagent -m ${module_id} printenv TCP_PORT
+        ${health} =    Run On Node    curl -fsS --max-time 5 http://127.0.0.1:${port}/api/health
+        Should Contain    ${health}    27.1-rc.21
+        Run On Node    api-cli run module/${module_id}/configure-module --data '{"session_backend":"cookie","public_host":"shared.example.test"}'
+        Wait Until Keyword Succeeds    2 min    5 sec    Webmail Is Healthy
+        ${config} =    Read Action    get-configuration
+        Should Be Equal    ${config}[public_url]    https://shared.example.test
+        ${env} =    Run On Node    runagent -m ${module_id} cat webmail.env
+        Should Contain    ${env}    SESSION_BACKEND=cookie
+        Should Contain    ${env}    PUSH_MODE=relay
+        Should Contain    ${env}    SECURE_COOKIES=1
+    FINALLY
+        Run On Node    remove-module --no-preserve ${module_id}
+    END

@@ -19,6 +19,16 @@ import webmail_config as config
 
 
 class SettingsTest(unittest.TestCase):
+    def test_cookie_settings_reject_subscription_push_and_insecure_cookies(self):
+        settings = {"host": "replica.example.test", "session_backend": "cookie"}
+        for field, value, error in (
+            ("push_url", "https://webmail.example.test", "cookie_requires_relay"),
+            ("secure_cookies", "0", "cookie_requires_https"),
+            ("public_host", "https://webmail.example.test", "host_format"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(config.InvalidSetting, error):
+                config.merge_settings(config.DEFAULTS, {**settings, field: value})
+
     def test_partial_update_keeps_settings(self):
         previous = config.merge_settings(config.DEFAULTS, {
             "host": "Webmail.Example.Test.",
@@ -60,6 +70,30 @@ class SettingsTest(unittest.TestCase):
 
 
 class RenderTest(unittest.TestCase):
+    def test_cookie_mode_renders_shared_public_origin_and_relay(self):
+        settings = config.merge_settings(config.DEFAULTS, {
+            "host": "replica.example.test",
+            "session_backend": "cookie",
+            "public_host": " Webmail.Example.Test. ",
+        })
+        config.render(settings, {})
+        env = Path("webmail.env").read_text()
+        for line in ("PUBLIC_URL=https://webmail.example.test", "SESSION_BACKEND=cookie",
+                     "PUSH_MODE=relay", "SECURE_COOKIES=1", "SESSION_FILE="):
+            self.assertIn(line, env.splitlines())
+
+    def test_app_rotation_survives_oauth_provisioning_and_can_retire_old_key(self):
+        config.ensure_secrets()
+        original = config.load_secrets()
+        current, previous = "a" * 48, original["APP_SECRET"]
+        config.set_app_secrets(current, previous)
+        self.assertEqual(config.load_secrets()["OAUTH_CLIENT_SECRET"], original["OAUTH_CLIENT_SECRET"])
+        config.ensure_secrets("replacement-oauth")
+        self.assertEqual(config.load_secrets()["APP_SECRET_PREVIOUS"], previous)
+        config.set_app_secrets(current)
+        self.assertNotIn("APP_SECRET_PREVIOUS", config.load_secrets())
+        self.assertEqual(config.load_secrets()["OAUTH_CLIENT_SECRET"], "replacement-oauth")
+
     def setUp(self):
         current = Path.cwd()
         with_dir = tempfile.TemporaryDirectory(dir=current)
