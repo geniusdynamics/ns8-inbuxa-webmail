@@ -47,6 +47,10 @@ async function loadI18n() {
   Vue.use(VueI18n);
   const i18n = new VueI18n();
   i18n.setLocaleMessage(navigatorLang, messages.default);
+  if (navigatorLang !== "en") {
+    i18n.setLocaleMessage("en", (await loadLanguage("en")).default);
+  }
+  i18n.fallbackLocale = "en";
   i18n.locale = navigatorLang;
 
   new Vue({

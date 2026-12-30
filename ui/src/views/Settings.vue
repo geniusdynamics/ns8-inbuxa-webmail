@@ -1,5 +1,5 @@
 <!--
-  Copyright (C) 2022 Nethesis S.r.l.
+  Copyright (C) 2026 Genius Dynamics
   SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <template>
@@ -9,147 +9,223 @@
         <h2>{{ $t("settings.title") }}</h2>
       </cv-column>
     </cv-row>
-    <cv-row v-if="error.getConfiguration">
-      <cv-column>
-        <NsInlineNotification
-          kind="error"
-          :title="$t('action.get-configuration')"
-          :description="error.getConfiguration"
-          :showCloseButton="false"
-        />
-      </cv-column>
-    </cv-row>
     <cv-row>
       <cv-column>
+        <NsInlineNotification
+          kind="info"
+          :title="$t('settings.compatibility')"
+          :description="$t('settings.jmap_only')"
+          :showCloseButton="false"
+        />
+        <p class="links">
+          <cv-link
+            v-if="adminUrl"
+            :href="adminUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ $t("settings.open_admin") }}
+          </cv-link>
+          <cv-link
+            href="https://github.com/geniusdynamics/gen-workspace"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ $t("settings.workspace_docs") }}
+          </cv-link>
+        </p>
+        <NsInlineNotification
+          v-if="error"
+          kind="error"
+          :title="$t('error.error')"
+          :description="error"
+          :showCloseButton="false"
+        />
         <cv-tile light>
-          <cv-form @submit.prevent="configureModule">
-            <cv-text-input
-              :label="$t('settings.kickstart_fqdn')"
-              placeholder="kickstart.example.org"
-              v-model.trim="host"
-              class="mg-bottom"
-              :invalid-message="$t(error.host)"
-              :disabled="loading.getConfiguration || loading.configureModule"
-              ref="host"
-            >
-            </cv-text-input>
-            <NsToggle
-              value="letsEncrypt"
-              :label="core.$t('apps_lets_encrypt.request_https_certificate')"
-              v-model="isLetsEncryptEnabled"
-              :disabled="stillLoading"
-              class="mg-bottom"
-            >
-              <template #tooltip>
-                <div class="mg-bottom-sm">
-                  {{ core.$t("apps_lets_encrypt.lets_encrypt_tips") }}
-                </div>
-                <div class="mg-bottom-sm">
-                  <cv-link @click="goToCertificates">
-                    {{ core.$t("apps_lets_encrypt.go_to_tls_certificates") }}
-                  </cv-link>
-                </div>
-              </template>
-              <template slot="text-left">{{
-                $t("settings.disabled")
-              }}</template>
-              <template slot="text-right">{{
-                $t("settings.enabled")
-              }}</template>
-            </NsToggle>
-            <cv-row
-              v-if="isLetsEncryptCurrentlyEnabled && !isLetsEncryptEnabled"
-            >
-              <cv-column>
-                <NsInlineNotification
-                  kind="warning"
-                  :title="
-                    core.$t('apps_lets_encrypt.lets_encrypt_disabled_warning')
-                  "
-                  :description="
-                    core.$t(
-                      'apps_lets_encrypt.lets_encrypt_disabled_warning_description',
-                      {
-                        node: this.status.node_ui_name
-                          ? this.status.node_ui_name
-                          : this.status.node,
-                      }
-                    )
-                  "
-                  :showCloseButton="false"
-                />
-              </cv-column>
-            </cv-row>
-            <cv-toggle
-              value="httpToHttps"
-              :label="$t('settings.http_to_https')"
-              v-model="isHttpToHttpsEnabled"
-              :disabled="loading.getConfiguration || loading.configureModule"
-              class="mg-bottom"
-            >
-              <template slot="text-left">{{
-                $t("settings.disabled")
-              }}</template>
-              <template slot="text-right">{{
-                $t("settings.enabled")
-              }}</template>
-            </cv-toggle>
-            <!-- advanced options -->
-            <cv-accordion ref="accordion" class="maxwidth mg-bottom">
-              <cv-accordion-item :open="toggleAccordion[0]">
-                <template slot="title">{{ $t("settings.advanced") }}</template>
-                <template slot="content"> </template>
-              </cv-accordion-item>
-            </cv-accordion>
-            <cv-row v-if="error.configureModule">
-              <cv-column>
-                <NsInlineNotification
-                  kind="error"
-                  :title="$t('action.configure-module')"
-                  :description="error.configureModule"
-                  :showCloseButton="false"
-                />
-              </cv-column>
-            </cv-row>
-            <cv-row v-if="error.getStatus">
-              <cv-column>
-                <NsInlineNotification
-                  kind="error"
-                  :title="$t('action.get-status')"
-                  :description="error.getStatus"
-                  :showCloseButton="false"
-                />
-              </cv-column>
-            </cv-row>
-            <cv-row v-if="validationErrorDetails.length">
-              <cv-column>
-                <NsInlineNotification
-                  kind="error"
-                  :title="
-                    core.$t('apps_lets_encrypt.cannot_obtain_certificate')
-                  "
-                  :showCloseButton="false"
+          <cv-skeleton-text v-if="loading" :paragraph="true" />
+          <cv-form v-else-if="form" @submit.prevent="save">
+            <section>
+              <h3>{{ $t("settings.web") }}</h3>
+              <NsTextInput
+                v-for="field in ['host', 'app_name']"
+                :key="field"
+                v-model.trim="form[field]"
+                :label="$t('settings.' + field)"
+                :invalid-message="errors[field]"
+                :disabled="saving"
+              />
+              <NsToggle
+                v-for="field in ['lets_encrypt', 'http2https']"
+                :key="field"
+                v-model="form[field]"
+                :label="$t('settings.' + field)"
+                :disabled="saving"
+              />
+            </section>
+            <section>
+              <h3>{{ $t("settings.provider") }}</h3>
+              <cv-select
+                v-model="form.server_mode"
+                :label="$t('settings.server_mode')"
+                :disabled="saving"
+              >
+                <cv-select-option value="discovered">
+                  {{ $t("settings.discovered") }}
+                </cv-select-option>
+                <cv-select-option value="manual">
+                  {{ $t("settings.manual") }}
+                </cv-select-option>
+              </cv-select>
+              <template v-if="form.server_mode === 'discovered'">
+                <cv-select
+                  v-model="form.mail_server"
+                  :label="$t('settings.mail_server')"
+                  :disabled="saving || discovering"
                 >
-                  <template #description>
-                    <div class="flex flex-col gap-2">
-                      <div
-                        v-for="(detail, index) in validationErrorDetails"
-                        :key="index"
-                      >
-                        {{ detail }}
-                      </div>
-                    </div>
-                  </template>
-                </NsInlineNotification>
-              </cv-column>
-            </cv-row>
+                  <cv-select-option value="">
+                    {{ $t("settings.select_provider") }}
+                  </cv-select-option>
+                  <cv-select-option
+                    v-if="form.mail_server && !selected"
+                    :value="form.mail_server"
+                  >
+                    {{ form.mail_server }}
+                  </cv-select-option>
+                  <cv-select-option
+                    v-for="item in providers"
+                    :key="item.module_uuid"
+                    :value="item.module_uuid"
+                  >
+                    {{ item.label }} — {{ item.domain || item.url }}
+                  </cv-select-option>
+                </cv-select>
+                <p v-if="selected">{{ selected.url }}</p>
+                <p v-else-if="!discovering && !providers.length">
+                  {{ $t("settings.no_providers") }}
+                </p>
+                <p v-if="errors.mail_server" class="field-error">
+                  {{ errors.mail_server }}
+                </p>
+              </template>
+              <NsTextInput
+                v-else
+                v-model.trim="form.mail_server_url"
+                :label="$t('settings.mail_server_url')"
+                :invalid-message="errors.mail_server_url"
+                :disabled="saving"
+              />
+              <NsTextInput
+                v-for="field in ['admin_url', 'oauth_client_id']"
+                :key="field"
+                v-model.trim="form[field]"
+                :label="$t('settings.' + field)"
+                :invalid-message="errors[field]"
+                :disabled="saving"
+              />
+              <p>{{ $t("settings.oauth_help", { instance: instanceName }) }}</p>
+              <p>{{ $t("settings.routing_help") }}</p>
+              <fieldset v-for="(row, index) in routes" :key="row.id">
+                <legend>
+                  {{ $t("settings.domain_route", { index: index + 1 }) }}
+                </legend>
+                <NsTextInput
+                  v-for="field in ['domain', 'url', 'adminUrl']"
+                  :key="field"
+                  v-model.trim="row[field]"
+                  :label="$t('settings.route_' + field)"
+                  :disabled="saving"
+                />
+                <NsButton
+                  kind="ghost"
+                  type="button"
+                  :disabled="saving"
+                  @click="routes.splice(index, 1)"
+                >
+                  {{ $t("settings.remove_route") }}
+                </NsButton>
+              </fieldset>
+              <p v-if="errors.mail_servers" class="field-error">
+                {{ errors.mail_servers }}
+              </p>
+              <NsButton
+                kind="tertiary"
+                type="button"
+                :disabled="saving"
+                @click="addRoute()"
+              >
+                {{ $t("settings.add_route") }}
+              </NsButton>
+            </section>
+            <section>
+              <h3>{{ $t("settings.features") }}</h3>
+              <NsToggle
+                v-for="field in ['administration', 'image_proxy']"
+                :key="field"
+                v-model="form[field]"
+                :label="$t('settings.' + field)"
+                :disabled="saving"
+              />
+              <NsTextInput
+                v-model.trim="form.push_url"
+                :label="$t('settings.push_url')"
+                :invalid-message="errors.push_url"
+                :disabled="saving"
+              />
+            </section>
+            <section>
+              <h3>{{ $t("settings.advanced") }}</h3>
+              <NsTextInput
+                v-for="field in ['session_ttl', 'max_upload_bytes']"
+                :key="field"
+                v-model.number="form[field]"
+                type="number"
+                min="1"
+                :label="$t('settings.' + field)"
+                :invalid-message="errors[field]"
+                :disabled="saving"
+              />
+              <cv-select
+                v-model="form.secure_cookies"
+                :label="$t('settings.secure_cookies')"
+                :disabled="saving"
+              >
+                <cv-select-option value="auto">{{
+                  $t("settings.auto")
+                }}</cv-select-option>
+                <cv-select-option value="1">{{
+                  $t("settings.enabled")
+                }}</cv-select-option>
+                <cv-select-option value="0">{{
+                  $t("settings.disabled")
+                }}</cv-select-option>
+              </cv-select>
+              <NsToggle
+                v-model="form.immutable"
+                :label="$t('settings.immutable')"
+                :disabled="saving"
+              />
+              <cv-text-area
+                v-model="policy"
+                :label="$t('settings.settings_policy')"
+                :invalid-message="errors.settings_policy"
+                :disabled="saving"
+              />
+            </section>
+            <NsInlineNotification
+              v-if="saved"
+              kind="success"
+              :title="$t('settings.saved')"
+              :showCloseButton="false"
+            />
             <NsButton
               kind="primary"
+              type="submit"
               :icon="Save20"
-              :loading="loading.configureModule"
-              :disabled="loading.getConfiguration || loading.configureModule"
-              >{{ $t("settings.save") }}</NsButton
+              :loading="saving"
+              :disabled="saving"
             >
+              {{ $t("settings.save") }}
+            </NsButton>
           </cv-form>
         </cv-tile>
       </cv-column>
@@ -158,15 +234,33 @@
 </template>
 
 <script>
-import to from "await-to-js";
 import { mapState } from "vuex";
 import {
-  QueryParamService,
-  UtilService,
-  TaskService,
   IconService,
   PageTitleService,
+  QueryParamService,
+  TaskService,
+  UtilService,
 } from "@nethserver/ns8-ui-lib";
+
+const fields = [
+  "host",
+  "app_name",
+  "lets_encrypt",
+  "http2https",
+  "server_mode",
+  "mail_server",
+  "mail_server_url",
+  "admin_url",
+  "oauth_client_id",
+  "administration",
+  "image_proxy",
+  "push_url",
+  "session_ttl",
+  "max_upload_bytes",
+  "secure_cookies",
+  "immutable",
+];
 
 export default {
   name: "Settings",
@@ -182,44 +276,48 @@ export default {
   },
   data() {
     return {
-      q: {
-        page: "settings",
-      },
-      status: {},
-      validationErrorDetails: [],
+      q: { page: "settings" },
       urlCheckInterval: null,
-      host: "",
-      isLetsEncryptEnabled: false,
-      isLetsEncryptCurrentlyEnabled: false,
-      isHttpToHttpsEnabled: true,
-      loading: {
-        getConfiguration: false,
-        configureModule: false,
-        getStatus: false,
-      },
-      error: {
-        getConfiguration: "",
-        configureModule: "",
-        host: "",
-        lets_encrypt: "",
-        http2https: "",
-        getStatus: false,
-      },
+      form: null,
+      providers: [],
+      routes: [],
+      policy: "",
+      effectiveAdminUrl: "",
+      loading: true,
+      discovering: true,
+      saving: false,
+      saved: false,
+      error: "",
+      errors: {},
     };
   },
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
-    stillLoading() {
+    selected() {
       return (
-        this.loading.getConfiguration ||
-        this.loading.configureModule ||
-        this.loading.getStatus
+        this.form &&
+        this.providers.find(
+          (provider) => provider.module_uuid === this.form.mail_server
+        )
       );
+    },
+    adminUrl() {
+      return this.selected?.adminUrl || this.effectiveAdminUrl;
     },
   },
   created() {
-    this.getConfiguration();
-    this.getStatus();
+    this.loadConfiguration();
+    this.runTask(
+      "get-defaults",
+      {},
+      (output) => {
+        this.providers = output.mail_servers;
+        this.discovering = false;
+      },
+      () => {
+        this.discovering = false;
+      }
+    );
   },
   beforeRouteEnter(to, from, next) {
     next((vm) => {
@@ -232,203 +330,124 @@ export default {
     next();
   },
   methods: {
-    goToCertificates() {
-      this.core.$router.push("/settings/tls-certificates");
-    },
-    async getStatus() {
-      this.loading.getStatus = true;
-      this.error.getStatus = "";
-      const taskAction = "get-status";
+    async runTask(action, data, completed, failed) {
       const eventId = this.getUuid();
-      // register to task error
-      this.core.$root.$once(
-        `${taskAction}-aborted-${eventId}`,
-        this.getStatusAborted
+      const root = this.core.$root;
+      const events = ["completed", "aborted", "validation-failed"].map(
+        (state) => `${action}-${state}-${eventId}`
       );
-      // register to task completion
-      this.core.$root.$once(
-        `${taskAction}-completed-${eventId}`,
-        this.getStatusCompleted
-      );
-      const res = await to(
-        this.createModuleTaskForApp(this.instanceName, {
-          action: taskAction,
+      const clear = () => events.forEach((event) => root.$off(event));
+      root.$once(events[0], (context, result) => {
+        clear();
+        completed(result.output);
+      });
+      root.$once(events[1], () => {
+        clear();
+        failed();
+      });
+      root.$once(events[2], (errors) => {
+        clear();
+        failed(errors);
+      });
+      try {
+        await this.createModuleTaskForApp(this.instanceName, {
+          action,
+          data,
           extra: {
-            title: this.$t("action." + taskAction),
-            isNotificationHidden: true,
             eventId,
+            title: this.$t("action." + action),
+            isNotificationHidden: action !== "configure-module",
           },
-        })
-      );
-      const err = res[0];
-      if (err) {
-        console.error(`error creating task ${taskAction}`, err);
-        this.error.getStatus = this.getErrorMessage(err);
-        this.loading.getStatus = false;
-        return;
+        });
+      } catch {
+        clear();
+        failed();
       }
     },
-    getStatusAborted(taskResult, taskContext) {
-      console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.getStatus = this.$t("error.generic_error");
-      this.loading.getStatus = false;
-    },
-    getStatusCompleted(taskContext, taskResult) {
-      this.status = taskResult.output;
-      this.loading.getStatus = false;
-    },
-    async getConfiguration() {
-      this.loading.getConfiguration = true;
-      this.error.getConfiguration = "";
-      const taskAction = "get-configuration";
-      const eventId = this.getUuid();
-
-      // register to task error
-      this.core.$root.$once(
-        `${taskAction}-aborted-${eventId}`,
-        this.getConfigurationAborted
-      );
-
-      // register to task completion
-      this.core.$root.$once(
-        `${taskAction}-completed-${eventId}`,
-        this.getConfigurationCompleted
-      );
-
-      const res = await to(
-        this.createModuleTaskForApp(this.instanceName, {
-          action: taskAction,
-          extra: {
-            title: this.$t("action." + taskAction),
-            isNotificationHidden: true,
-            eventId,
-          },
-        })
-      );
-      const err = res[0];
-
-      if (err) {
-        console.error(`error creating task ${taskAction}`, err);
-        this.error.getConfiguration = this.getErrorMessage(err);
-        this.loading.getConfiguration = false;
-        return;
-      }
-    },
-    getConfigurationAborted(taskResult, taskContext) {
-      console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.getConfiguration = this.$t("error.generic_error");
-      this.loading.getConfiguration = false;
-    },
-    getConfigurationCompleted(taskContext, taskResult) {
-      const config = taskResult.output;
-      this.host = config.host;
-      this.isLetsEncryptEnabled = config.lets_encrypt;
-      this.isLetsEncryptCurrentlyEnabled = config.lets_encrypt;
-      this.isHttpToHttpsEnabled = config.http2https;
-
-      this.loading.getConfiguration = false;
-      this.focusElement("host");
-    },
-    validateConfigureModule() {
-      this.clearErrors(this);
-      this.validationErrorDetails = [];
-
-      let isValidationOk = true;
-      if (!this.host) {
-        this.error.host = "common.required";
-
-        if (isValidationOk) {
-          this.focusElement("host");
+    loadConfiguration() {
+      this.loading = true;
+      this.runTask(
+        "get-configuration",
+        {},
+        (output) => {
+          this.form = Object.fromEntries(
+            fields.map((field) => [field, output[field]])
+          );
+          this.effectiveAdminUrl = output.effective_admin_url;
+          this.routes = [];
+          output.mail_servers.forEach((row) => this.addRoute(row));
+          this.policy = JSON.stringify(output.settings_policy, null, 2);
+          this.loading = false;
+        },
+        () => {
+          this.error = this.$t("error.cannot_retrieve_configuration");
+          this.loading = false;
         }
-        isValidationOk = false;
-      }
-      return isValidationOk;
+      );
     },
-    configureModuleValidationFailed(validationErrors) {
-      this.loading.configureModule = false;
-      let focusAlreadySet = false;
-      for (const validationError of validationErrors) {
-        const param = validationError.parameter;
-        if (validationError.details) {
-          // show inline error notification with details
-          this.validationErrorDetails = validationError.details
-            .split("\n")
-            .filter((detail) => detail.trim() !== "");
-        } else {
-          // set i18n error message
-          this.error[param] = this.$t("settings." + validationError.error);
-          if (!focusAlreadySet) {
-            this.focusElement(param);
-            focusAlreadySet = true;
-          }
+    addRoute(row = {}) {
+      this.routes.push({
+        domain: "",
+        url: "",
+        adminUrl: "",
+        ...row,
+        id: this.getUuid(),
+      });
+    },
+    save() {
+      this.errors = {};
+      this.error = "";
+      this.saved = false;
+      let settingsPolicy;
+      try {
+        settingsPolicy = JSON.parse(this.policy || "{}");
+        if (
+          !settingsPolicy ||
+          typeof settingsPolicy !== "object" ||
+          Array.isArray(settingsPolicy)
+        ) {
+          throw new Error();
         }
-      }
-    },
-    async configureModule() {
-      this.error.test_imap = false;
-      this.error.test_smtp = false;
-      const isValidationOk = this.validateConfigureModule();
-      if (!isValidationOk) {
+      } catch {
+        this.errors = { settings_policy: this.$t("settings.invalid_policy") };
         return;
       }
-
-      this.loading.configureModule = true;
-      const taskAction = "configure-module";
-      const eventId = this.getUuid();
-
-      // register to task error
-      this.core.$root.$once(
-        `${taskAction}-aborted-${eventId}`,
-        this.configureModuleAborted
+      const data = {
+        ...this.form,
+        settings_policy: settingsPolicy,
+        mail_servers: this.routes.map(({ domain, url, adminUrl }) => ({
+          domain,
+          url,
+          ...(adminUrl ? { adminUrl } : {}),
+        })),
+      };
+      this.saving = true;
+      this.runTask(
+        "configure-module",
+        data,
+        () => {
+          this.saving = false;
+          this.saved = true;
+          this.loadConfiguration();
+        },
+        (errors) => {
+          this.saving = false;
+          this.error = this.$t(
+            errors?.length ? "error.validation_error" : "error.generic_error"
+          );
+          this.errors = Object.fromEntries(
+            (errors || []).map(({ parameter, error }) => {
+              const key = "settings." + error;
+              return [
+                parameter,
+                this.$te(key, "en")
+                  ? this.$t(key)
+                  : this.$t("settings.invalid_field"),
+              ];
+            })
+          );
+        }
       );
-
-      // register to task validation
-      this.core.$root.$once(
-        `${taskAction}-validation-failed-${eventId}`,
-        this.configureModuleValidationFailed
-      );
-
-      // register to task completion
-      this.core.$root.$once(
-        `${taskAction}-completed-${eventId}`,
-        this.configureModuleCompleted
-      );
-      const res = await to(
-        this.createModuleTaskForApp(this.instanceName, {
-          action: taskAction,
-          data: {
-            host: this.host,
-            lets_encrypt: this.isLetsEncryptEnabled,
-            http2https: this.isHttpToHttpsEnabled,
-          },
-          extra: {
-            title: this.$t("settings.instance_configuration", {
-              instance: this.instanceName,
-            }),
-            description: this.$t("settings.configuring"),
-            eventId,
-          },
-        })
-      );
-      const err = res[0];
-
-      if (err) {
-        console.error(`error creating task ${taskAction}`, err);
-        this.error.configureModule = this.getErrorMessage(err);
-        this.loading.configureModule = false;
-        return;
-      }
-    },
-    configureModuleAborted(taskResult, taskContext) {
-      console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.configureModule = this.$t("error.generic_error");
-      this.loading.configureModule = false;
-    },
-    configureModuleCompleted() {
-      this.loading.configureModule = false;
-
-      // reload configuration
-      this.getConfiguration();
     },
   },
 };
@@ -436,11 +455,23 @@ export default {
 
 <style scoped lang="scss">
 @import "../styles/carbon-utils";
-.mg-bottom {
-  margin-bottom: $spacing-06;
-}
 
-.maxwidth {
-  max-width: 38rem;
+section,
+fieldset {
+  margin-bottom: $spacing-07;
+}
+h3,
+p,
+legend {
+  margin-bottom: $spacing-04;
+}
+.links {
+  display: flex;
+  gap: $spacing-05;
+  flex-wrap: wrap;
+  margin: $spacing-05 0;
+}
+.field-error {
+  color: $support-01;
 }
 </style>

@@ -1,0 +1,29 @@
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Inbuxa Webmail application
+BindsTo=inbuxa-webmail.service
+PartOf=inbuxa-webmail.service
+After=inbuxa-webmail.service
+StartLimitIntervalSec=0
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=-%S/state/environment
+Type=forking
+PIDFile=%t/inbuxa-webmail-app.pid
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+ExecStartPre=/bin/rm -f %t/inbuxa-webmail-app.pid %t/inbuxa-webmail-app.cid
+ExecStart=/usr/bin/podman run --replace -d --name inbuxa-webmail \
+    --conmon-pidfile %t/inbuxa-webmail-app.pid --cidfile %t/inbuxa-webmail-app.cid \
+    --pod-id-file %t/inbuxa-webmail.pod-id --cgroups=no-conmon --user 1000:1000 \
+    --read-only --tmpfs /tmp --cap-drop=all --security-opt=no-new-privileges \
+    --env-file=%S/state/webmail.env --env-file=%S/state/webmail-secrets.env \
+    --volume=%S/state/webmail-config:/run/inbuxa:ro,Z \
+    "--health-cmd=wget -qO /dev/null http://127.0.0.1:8080/api/health" \
+    ${INBUXA_WEBMAIL_IMAGE}
+ExecStop=/usr/bin/podman stop --ignore --cidfile %t/inbuxa-webmail-app.cid -t 15
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile %t/inbuxa-webmail-app.cid

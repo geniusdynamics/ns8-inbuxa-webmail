@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-
-#
-# Copyright (C) 2022 Nethesis S.r.l.
+# Copyright (C) 2026 Genius Dynamics
 # SPDX-License-Identifier: GPL-3.0-or-later
-#
 
-#
-# Read configuration
-#
-
-import os
-import sys
 import json
-import agent
+import subprocess
+import sys
 
-# Prepare return variable
-config = {}
+import webmail_config as config
 
-# Read current configuration from the environment file
-config["host"] = os.getenv("TRAEFIK_HOST","")
-config["http2https"] = os.getenv("TRAEFIK_HTTP2HTTPS") == "True"
-config["lets_encrypt"] = agent.get_route(os.environ['MODULE_ID']).get('lets_encrypt', False)
-
-# Dump the configuration to stdout
-json.dump(config, fp=sys.stdout)
+settings = config.load_settings()
+saved = config.load_secrets()
+provider = config.read_json(config.PROVIDER_FILE, {})
+status = subprocess.run(
+    ["systemctl", "--user", "is-active", "inbuxa-webmail-app.service"],
+    text=True, stdout=subprocess.PIPE, check=False,
+)
+json.dump({
+    **settings,
+    "configured": bool(settings["host"]),
+    "public_url": config.public_url(settings),
+    "effective_mail_server_url": provider.get("url") or settings["mail_server_url"],
+    "effective_admin_url": settings["admin_url"] or provider.get("adminUrl", ""),
+    "service_state": status.stdout.strip() or "unknown",
+    "has_app_secret": bool(saved.get("APP_SECRET")),
+    "has_oauth_client_secret": bool(saved.get("OAUTH_CLIENT_SECRET")),
+}, sys.stdout)

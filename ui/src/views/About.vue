@@ -44,7 +44,7 @@
                   :src="
                     app.logo
                       ? app.logo
-                      : require('@/assets/module_default_logo.png')
+                      : require('@/assets/inbuxa-webmail-logo.png')
                   "
                   :alt="app.name + ' logo'"
                 />

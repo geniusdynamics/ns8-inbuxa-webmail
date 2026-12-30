@@ -1,0 +1,25 @@
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Inbuxa Webmail pod
+Wants=inbuxa-webmail-app.service
+Before=inbuxa-webmail-app.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=-%S/state/environment
+Type=forking
+PIDFile=%t/inbuxa-webmail.pid
+ExecStartPre=/bin/rm -f %t/inbuxa-webmail.pid %t/inbuxa-webmail.pod-id
+# Map the module user to the upstream node UID so it can read the 0600 files.
+ExecStartPre=/usr/bin/podman pod create --replace --name inbuxa-webmail \
+    --userns=keep-id:uid=1000,gid=1000 \
+    --infra-conmon-pidfile %t/inbuxa-webmail.pid --pod-id-file %t/inbuxa-webmail.pod-id \
+    --publish 127.0.0.1:${TCP_PORT}:8080
+ExecStart=/usr/bin/podman pod start --pod-id-file %t/inbuxa-webmail.pod-id
+ExecStop=/usr/bin/podman pod stop --ignore --pod-id-file %t/inbuxa-webmail.pod-id
+ExecStopPost=/usr/bin/podman pod rm --ignore -f --pod-id-file %t/inbuxa-webmail.pod-id
+
+[Install]
+WantedBy=default.target
