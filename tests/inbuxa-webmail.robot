@@ -12,8 +12,9 @@ ${MANUAL}          https://manual.example.test
 *** Keywords ***
 Run On Node
     [Arguments]    ${command}
-    ${output}    ${rc} =    Execute Command    ${command}    return_rc=True
-    Should Be Equal As Integers    ${rc}    0    ${output}
+    ${output}    ${stderr}    ${rc} =    Execute Command
+    ...    ${command}    return_stderr=True    return_rc=True
+    Should Be Equal As Integers    ${rc}    0    ${output}${stderr}
     RETURN    ${output}
 
 Read Action
@@ -28,8 +29,10 @@ Remove Discovery Fixture
 Provider Is Discoverable
     [Arguments]    ${uuid}
     ${defaults} =    Read Action    get-defaults
-    ${matches} =    Evaluate    [item for item in $defaults["mail_servers"] if item["module_uuid"] == $uuid]
-    Should Not Be Empty    ${matches}
+    FOR    ${provider}    IN    @{defaults}[mail_servers]
+        IF    $provider["module_uuid"] == $uuid    RETURN
+    END
+    Fail    Provider ${uuid} not found in get-defaults
 
 Provider Is Effective
     [Arguments]    ${url}
@@ -77,7 +80,7 @@ Select A Discovered JMAP Provider
     Remove Discovery Fixture
 
 Configure Manual Mail Routing
-    Run On Node    api-cli run module/${module_id}/configure-module --data '{"server_mode":"manual","mail_server_url":"${MANUAL}","mail_servers":[{"domain":" Mapped.Example.Test. ","url":"https://routed.example.test/"}]}'
+    Run On Node    api-cli run module/${module_id}/configure-module --data '{"host":"${HOST}","server_mode":"manual","mail_server_url":"${MANUAL}","mail_servers":[{"domain":" Mapped.Example.Test. ","url":"https://routed.example.test/"}]}'
     Wait Until Keyword Succeeds    2 min    5 sec    Webmail Is Healthy
     ${config} =    Read Action    get-configuration
     Should Be Equal    ${config}[effective_mail_server_url]    ${MANUAL}
