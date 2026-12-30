@@ -17,11 +17,18 @@ jobs:
   module:
     needs: publish-images
     uses: NethServer/ns8-github-actions/.github/workflows/module-info.yml@v1
+  qemu:
+    # A workflow_run listener would use the workflow from the default branch.
+    # Use the just-published commit's workflow and image naming instead.
+    needs: publish-images
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    uses: ./.github/workflows/test-module-qemu.yml
   trivy:
     needs: module
 
-    # module-info derives the image from the repo name, but the template still
-    # publishes as kickstart: no image found until reponame is renamed.
     if: ${{ needs.module.outputs.images != '' && (needs.module.outputs.release == 'stable' || needs.module.outputs.release == 'latest' || github.event_name == 'workflow_dispatch') }}
     uses: NethServer/ns8-github-actions/.github/workflows/scan-with-trivy.yml@v1
     with:

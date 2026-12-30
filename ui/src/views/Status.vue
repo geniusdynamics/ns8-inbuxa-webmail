@@ -43,7 +43,7 @@
       <cv-column :md="4" :max="4">
         <NsInfoCard
           light
-          :title="$t('status.kickstart_webapp')"
+          :title="$t('status.webmail')"
           :description="this.host ? this.host : $t('status.not_configured')"
           :icon="Wikis32"
           :loading="loading.getConfiguration"
@@ -71,8 +71,26 @@
             >
               {{ $t("status.configure") }}
             </NsButton>
+            <cv-link
+              v-if="adminUrl"
+              :href="adminUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ $t("settings.open_admin") }}
+            </cv-link>
           </template>
         </NsInfoCard>
+      </cv-column>
+      <cv-column v-if="host" :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="$t('status.jmap_server')"
+          :description="mailServerUrl"
+          :icon="Connect32"
+          :loading="loading.getConfiguration"
+          class="min-height-card"
+        />
       </cv-column>
       <cv-column :md="4" :max="4">
         <NsInfoCard
@@ -317,6 +335,8 @@ export default {
       isRedirectChecked: false,
       redirectTimeout: 0,
       host: "",
+      adminUrl: "",
+      mailServerUrl: "",
       status: {
         instance: "",
         services: [],
@@ -385,7 +405,7 @@ export default {
   },
   methods: {
     goToWebapp() {
-      window.open(`https://${this.host}`, "_blank");
+      window.open(`https://${this.host}`, "_blank", "noopener");
     },
     async getConfiguration() {
       this.loading.getConfiguration = true;
@@ -432,6 +452,8 @@ export default {
     getConfigurationCompleted(taskContext, taskResult) {
       const config = taskResult.output;
       this.host = config.host;
+      this.adminUrl = config.effective_admin_url;
+      this.mailServerUrl = config.effective_mail_server_url;
       this.loading.getConfiguration = false;
     },
     async getStatus() {

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import json
+import os
+import sys
+
+import agent
+import webmail_config as config
+import webmail_ns8 as ns8
+
+request = json.load(sys.stdin)
+with config.state_lock():
+    previous = config.load_settings()
+    try:
+        settings = config.merge_settings(previous, request)
+        provider = ns8.resolve_provider(settings, allow_cached="mail_server" not in request)
+        host = settings["host"]
+        if host != previous["host"] and agent.http_route_in_use(domain=host):
+            raise config.InvalidSetting("host", "domain_already_used_in_traefik")
+    except config.InvalidSetting as error:
+        ns8.invalid(error)
+
+    agent.set_route({
+        "instance": os.environ["MODULE_ID"],
+        "url": "http://127.0.0.1:" + os.environ["TCP_PORT"],
+        "host": host,
+        "http2https": settings["http2https"],
+        "lets_encrypt": settings["lets_encrypt"],
+        "lets_encrypt_check": True,
+        "lets_encrypt_cleanup": True,
+    })
+    config.ensure_secrets()
+    ns8.render(settings, provider)
+    config.write_json(config.PROVIDER_FILE, provider)
+    config.write_json(config.SETTINGS_FILE, settings)
+    agent.mset_env({
+        "TRAEFIK_HOST": host,
+        "TRAEFIK_HTTP2HTTPS": str(settings["http2https"]),
+        "TRAEFIK_LETS_ENCRYPT": str(settings["lets_encrypt"]),
+    })
+    ns8.service("daemon-reload")
+    ns8.service("enable", "inbuxa-webmail.service")
+    ns8.service("restart", "inbuxa-webmail.service", "inbuxa-webmail-app.service")

@@ -1,1 +1,17 @@
-# Placeholder, see bug NethServer/dev#7058
+#!/usr/bin/env python3
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import os
+import sys
+
+import agent
+import agent.tasks
+from webmail_ns8 import service
+
+service("disable", "--now", "inbuxa-webmail.service", check=False)
+traefik = agent.resolve_agent_id("traefik@node")
+if traefik and os.environ.get("TRAEFIK_HOST"):
+    result = agent.tasks.run(traefik, "delete-route", {"instance": os.environ["MODULE_ID"]})
+    if result.get("exit_code") != 0:
+        print(agent.SD_WARNING + "Unable to remove the Webmail route", file=sys.stderr)

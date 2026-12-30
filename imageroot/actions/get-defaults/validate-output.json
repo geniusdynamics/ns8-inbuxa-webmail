@@ -1,0 +1,24 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Discovered JMAP servers and Webmail defaults",
+    "type": "object",
+    "required": ["settings", "mail_servers"],
+    "properties": {
+        "settings": { "type": "object" },
+        "mail_servers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["module_uuid", "label", "url", "domain", "domains"],
+                "properties": {
+                    "module_uuid": { "type": "string" },
+                    "label": { "type": "string" },
+                    "url": { "type": "string" },
+                    "adminUrl": { "type": "string" },
+                    "domain": { "type": "string" },
+                    "domains": { "type": "array", "items": { "type": "string" } }
+                }
+            }
+        }
+    }
+}
