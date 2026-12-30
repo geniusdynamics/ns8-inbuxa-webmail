@@ -5,8 +5,13 @@ Suite Teardown    Remove Discovery Fixture
 
 *** Variables ***
 ${HOST}            webmail.ns8-ci.test
-${FIXTURE}         module/traefik1/srv/http/jmap
+${SERVER_ID}       inbuxa1
+${SERVER_UUID}     2ad0eca3-bafa-4f89-ac17-b02b28a89ac1
+${SERVER_DOMAIN}   mail.example.test
+${FIXTURE}         module/${SERVER_ID}/srv/http/jmap
+${FIXTURE_OWNED}   ${FALSE}
 ${DISCOVERED}      https://discovered.example.test
+${ADMIN}           https://admin.example.test
 ${MANUAL}          https://manual.example.test
 
 *** Keywords ***
@@ -24,13 +29,24 @@ Read Action
     RETURN    ${parsed}
 
 Remove Discovery Fixture
-    Execute Command    redis-cli DEL ${FIXTURE}
+    IF    $FIXTURE_OWNED
+        Run On Node    redis-cli DEL ${FIXTURE}
+        Run On Node    redis-cli HDEL cluster/module_uuid ${SERVER_ID}
+        Run On Node    redis-cli HDEL cluster/module_node ${SERVER_ID}
+        Set Suite Variable    ${FIXTURE_OWNED}    ${FALSE}
+    END
 
 Provider Is Discoverable
     [Arguments]    ${uuid}
     ${defaults} =    Read Action    get-defaults
     FOR    ${provider}    IN    @{defaults}[mail_servers]
-        IF    $provider["module_uuid"] == $uuid    RETURN
+        IF    $provider["module_uuid"] == $uuid
+            Should Be Equal    ${provider}[label]    ${SERVER_ID}
+            Should Be Equal    ${provider}[domain]    ${SERVER_DOMAIN}
+            Should Be Equal    ${provider}[url]    ${DISCOVERED}
+            Should Be Equal    ${provider}[adminUrl]    ${ADMIN}
+            RETURN
+        END
     END
     Fail    Provider ${uuid} not found in get-defaults
 
@@ -65,17 +81,35 @@ Install Webmail
     Webmail Secrets Stay Private
 
 Select A Discovered JMAP Provider
-    # Use an existing module UUID with a synthetic JMAP record. This does
-    # not require the Inbuxa Server module or exercise an OAuth exchange.
-    ${uuid} =    Run On Node    redis-cli HGET cluster/module_uuid traefik1
-    Should Not Be Empty    ${uuid}
-    Run On Node    redis-cli HSET ${FIXTURE} url ${DISCOVERED} domain discovered.example.test
-    Wait Until Keyword Succeeds    1 min    3 sec    Provider Is Discoverable    ${uuid}
-    Run On Node    api-cli run module/${module_id}/configure-module --data '{"host":"${HOST}","server_mode":"discovered","mail_server":"${uuid}"}'
+    # Mirror the production inbuxa image's first instance and JMAP record.
+    # Provide no agent or reader role; discovery must use only public fields.
+    ${existing} =    Run On Node    redis-cli EXISTS ${FIXTURE}
+    Should Be Equal    ${existing}    0
+    ${existing} =    Run On Node    redis-cli HEXISTS cluster/module_node ${SERVER_ID}
+    Should Be Equal    ${existing}    0
+    ${reserved} =    Run On Node    redis-cli HSETNX cluster/module_uuid ${SERVER_ID} ${SERVER_UUID}
+    Should Be Equal    ${reserved}    1
+    Set Suite Variable    ${FIXTURE_OWNED}    ${TRUE}
+    Run On Node    redis-cli HSET cluster/module_node ${SERVER_ID} 1
+    ${record} =    Catenate
+    ...    module_id ${SERVER_ID} module_uuid ${SERVER_UUID} node 1 mail_hostname smtp.example.test
+    ...    mail_domain ${SERVER_DOMAIN} url ${DISCOVERED} host discovered.example.test
+    ...    port 443 oauth_client_id ihasmail-inbuxa admin_url ${ADMIN}
+    Run On Node    redis-cli HSET ${FIXTURE} ${record}
+    ${authorizations} =    Run On Node    redis-cli SMEMBERS cluster/authorizations/module/${module_id}
+    Should Not Contain    ${authorizations}    :reader
+    ${grant} =    Run On Node    redis-cli HEXISTS roles/module/${module_id} module/${SERVER_ID}
+    Should Be Equal    ${grant}    0
+    Wait Until Keyword Succeeds    1 min    3 sec    Provider Is Discoverable    ${SERVER_UUID}
+    Run On Node    api-cli run module/${module_id}/configure-module --data '{"host":"${HOST}","server_mode":"discovered","mail_server":"${SERVER_UUID}"}'
     Provider Is Effective    ${DISCOVERED}
+    ${routes} =    Run On Node    runagent -m ${module_id} cat webmail-config/mail-servers.json
+    ${route} =    Evaluate    json.loads($routes)[$SERVER_DOMAIN]    modules=json
+    Should Be Equal    ${route}[url]    ${DISCOVERED}
+    Should Be Equal    ${route}[adminUrl]    ${ADMIN}
     Wait Until Keyword Succeeds    2 min    5 sec    Webmail Is Healthy
-    Run On Node    redis-cli HSET ${FIXTURE} url https://moved.example.test
-    Run On Node    redis-cli PUBLISH module/traefik1/event/jmap-changed '{}'
+    Run On Node    redis-cli HSET ${FIXTURE} url https://moved.example.test host moved.example.test
+    Run On Node    redis-cli PUBLISH module/${SERVER_ID}/event/jmap-changed '{"module_id":"${SERVER_ID}","module_uuid":"${SERVER_UUID}"}'
     Wait Until Keyword Succeeds    1 min    3 sec    Provider Is Effective    https://moved.example.test
     Remove Discovery Fixture
 

@@ -20,10 +20,10 @@ needed, and select a certificate option. Use a trusted HTTPS certificate
 for Webmail and for any server that will receive OAuth credentials.
 
 - **Discovered JMAP provider:** choose a module publishing `srv/http/jmap`.
-  Webmail reads its public JMAP base URL and its mail domains from the service
-  record and, where available, `get-configuration` and `list-domains`. The
-  selection follows the provider's UUID. If the record is unavailable during
-  an event or restore, Webmail retains the last usable endpoint.
+  Webmail reads its public JMAP base URL, primary mail domain and optional
+  Admin URL from the service record. No provider action permissions are needed.
+  The selection follows the provider's UUID. If the record is unavailable
+  during an event or restore, Webmail retains the last usable endpoint.
 - **Manual JMAP settings:** enter the server base URL, without
   `/.well-known/jmap`, and optionally a browser-facing Inbuxa Admin URL.
 - **Domain routes:** add domain, base URL, and optional Admin URL for each

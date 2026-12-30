@@ -11,19 +11,6 @@ import agent.tasks
 import webmail_config as config
 
 
-def provider_action(module_id, action, fallback):
-    try:
-        result = agent.tasks.run(
-            f"module/{module_id}", action, extra={"isNotificationHidden": True},
-        )
-        if result.get("exit_code") == 0 and isinstance(result.get("output"), type(fallback)):
-            return result["output"]
-    except Exception:
-        # Older and non-Inbuxa providers may not offer these optional actions.
-        pass
-    return fallback
-
-
 def discover(selected=None):
     rdb = agent.redis_connect(use_replica=True)
     providers = {}
@@ -33,35 +20,26 @@ def discover(selected=None):
         module_id = record.get("module_id")
         if not uuid or not module_id or uuid in providers or (selected and uuid != selected):
             continue
-        settings = provider_action(module_id, "get-configuration", {})
-        domains = provider_action(module_id, "list-domains", [])
-        host = settings.get("host")
         try:
-            url = config.http_url(
-                record.get("url") or settings.get("public_url") or (f"https://{host}" if host else ""),
-                "mail_server",
-            )
+            url = config.http_url(record.get("url"), "mail_server")
         except config.InvalidSetting:
             continue
-        admin = settings.get("admin_url") or record.get("admin_url") or ""
+        admin = record.get("admin_url") or ""
         if admin:
             try:
                 admin = config.http_url(admin, "admin_url")
             except config.InvalidSetting:
                 admin = ""
-        primary = settings.get("mail_domain") or record.get("domain") or ""
-        names = [primary, *(row.get("domain") for row in domains if isinstance(row, dict))]
+        domain = config.domain_key(record.get("mail_domain") or record.get("domain") or "")
+        if not config.HOSTNAME.fullmatch(domain):
+            domain = ""
         providers[uuid] = {
             "module_uuid": uuid,
             "label": record.get("label") or record.get("ui_name") or module_id,
             "url": url,
             "adminUrl": admin,
-            "domain": config.domain_key(primary) if isinstance(primary, str) else "",
-            "domains": sorted({
-                config.domain_key(name) for name in names
-                if isinstance(name, str) and not name.startswith("_")
-                and config.HOSTNAME.fullmatch(config.domain_key(name))
-            }),
+            "domain": domain,
+            "domains": [domain] if domain else [],
         }
     return providers
 

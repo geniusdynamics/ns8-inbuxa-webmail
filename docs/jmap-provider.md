@@ -1,15 +1,17 @@
 # NS8 JMAP discovery contract
 
-A provider publishes a non-secret hash at `module/<id>/srv/http/jmap` with
-`url` (the JMAP base URL) and, optionally, `label`, `domain` and `admin_url`.
-NS8 supplies the module UUID from its cluster registry. Webmail can also read
-`host`, `public_url`, `mail_domain` and `admin_url` from `get-configuration`
-and an array of `{"domain": "example.org"}` entries from `list-domains`. Those
-actions are optional; publishing `url` keeps a provider discoverable without
-them. `jmap-changed` and `mail-settings-changed` refresh the selected provider.
-Webmail requests the `reader` role for Inbuxa Server instances. For other
-modules, service records work without action access; action-based enrichment
-requires read permission on the corresponding provider.
+A provider publishes a non-secret hash at `module/<id>/srv/http/jmap`.
+Webmail requires `url` (the public JMAP base URL) and reads optional `label`,
+`mail_domain` (or `domain`), and `admin_url`. NS8 supplies the module UUID from
+its cluster registry. Inbuxa Server uses image name `inbuxa` and instance IDs
+such as `inbuxa1`. `jmap-changed` and `mail-settings-changed` refresh the
+selected provider. Add domains other than the published primary domain as
+explicit routes if they need dedicated routing.
+
+Webmail discovers providers without calling their actions or requesting a
+`reader` grant. NS8 expands `inbuxa@any:reader` to a prefix match over
+`module/inbuxa*/roles/reader`, which would include Admin and Webmail instances
+as well as Server.
 
 Discovery is not credential provisioning. Never publish client secrets in a
 service hash or send them through NS8 task data or results. A future
