@@ -31,6 +31,8 @@
         "push_url": { "type": "string", "maxLength": 2048 },
         "settings_policy": { "type": "object" },
         "session_ttl": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "session_backend": { "enum": ["memory", "cookie"] },
+        "public_host": { "type": "string", "maxLength": 254 },
         "max_upload_bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
         "secure_cookies": { "enum": ["auto", "1", "0"] },
         "immutable": { "type": "boolean" }

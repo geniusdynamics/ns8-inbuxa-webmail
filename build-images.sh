@@ -14,9 +14,9 @@ images=()
 repobase="${REPOBASE:-ghcr.io/nethserver}"
 # Configure the image name
 reponame="inbuxa-webmail"
-# Upstream tag: 2026.12.20-ge2fb254. Podman requires a digest-only reference
+# Upstream tag: 27.1-rc.21. Podman requires a digest-only reference
 # when pulling by digest (it rejects the combined tag@digest syntax).
-webmail_image="registry.coffeylabs.org/inbuxa/inbuxa-webmail@sha256:696feda62df49d4a15d99f6218fb0132590682691050f0b22ea2aed738459c61"
+webmail_image="registry.coffeylabs.org/inbuxa/inbuxa-webmail@sha256:b8d97af5c5d7893042e9f375ed257a51d4c98974fcf50288c33aa0f3096b2212"
 # Node.js 25+ no longer ships Corepack, install it from npm
 # renovate: datasource=npm packageName=corepack
 corepack_version=0.36.0

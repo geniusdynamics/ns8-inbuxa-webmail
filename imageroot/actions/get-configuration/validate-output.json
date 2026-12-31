@@ -20,6 +20,8 @@
         "push_url": { "type": "string" },
         "settings_policy": { "type": "object" },
         "session_ttl": { "type": "integer" },
+        "session_backend": { "enum": ["memory", "cookie"] },
+        "public_host": { "type": "string" },
         "max_upload_bytes": { "type": "integer" },
         "secure_cookies": { "enum": ["auto", "1", "0"] },
         "immutable": { "type": "boolean" },

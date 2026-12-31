@@ -335,6 +335,7 @@ export default {
       isRedirectChecked: false,
       redirectTimeout: 0,
       host: "",
+      publicUrl: "",
       adminUrl: "",
       mailServerUrl: "",
       status: {
@@ -405,7 +406,7 @@ export default {
   },
   methods: {
     goToWebapp() {
-      window.open(`https://${this.host}`, "_blank", "noopener");
+      window.open(this.publicUrl, "_blank", "noopener");
     },
     async getConfiguration() {
       this.loading.getConfiguration = true;
@@ -452,6 +453,7 @@ export default {
     getConfigurationCompleted(taskContext, taskResult) {
       const config = taskResult.output;
       this.host = config.host;
+      this.publicUrl = config.public_url;
       this.adminUrl = config.effective_admin_url;
       this.mailServerUrl = config.effective_mail_server_url;
       this.loading.getConfiguration = false;
